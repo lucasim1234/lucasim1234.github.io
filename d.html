@@ -1,0 +1,458 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Universe Simulator</title>
+<style>
+* { box-sizing:border-box }
+body {
+  margin:0;
+  background:#050816;
+  color:#eaf3ff;
+  font-family:Arial,sans-serif;
+  overflow:hidden;
+}
+header {
+  height:65px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 20px;
+  background:#0b1227;
+  border-bottom:1px solid #233454;
+}
+h1 {font-size:19px;color:#65dfff}
+main {display:flex;height:calc(100vh - 65px)}
+#sidebar {
+  width:235px;
+  padding:15px;
+  background:#0b1227;
+  overflow-y:auto;
+  border-right:1px solid #233454;
+}
+#sidebar h3 {font-size:12px;color:#8da9d2;margin-top:18px}
+button,select {
+  background:#172747;
+  color:white;
+  border:1px solid #345078;
+  padding:10px;
+  border-radius:7px;
+  cursor:pointer;
+}
+button:hover {background:#24517a}
+.tool {
+  display:block;
+  width:100%;
+  text-align:left;
+  margin:5px 0;
+}
+.tool.active {border-color:#60e5ff;background:#17445a}
+#stage {flex:1;position:relative;min-width:0}
+canvas {width:100%;height:100%;display:block}
+#stats {
+  position:absolute;
+  top:15px;left:15px;
+  background:#0b1227cc;
+  padding:12px;
+  border:1px solid #345078;
+  border-radius:9px;
+  font-size:12px;
+  line-height:1.8;
+  pointer-events:none;
+}
+#info {
+  position:absolute;
+  right:15px;bottom:15px;
+  padding:12px;
+  background:#0b1227dd;
+  border:1px solid #345078;
+  border-radius:9px;
+  font-size:12px;
+  max-width:220px;
+  pointer-events:none;
+}
+#controls {
+  position:absolute;
+  top:15px;right:15px;
+  display:flex;gap:6px;
+}
+#controls button {font-size:12px}
+input {width:100%;accent-color:#52dfff}
+label {font-size:12px;color:#aac4e5}
+#help {color:#8299b8;font-size:11px;line-height:1.6}
+@media(max-width:600px) {
+  #sidebar {width:150px;padding:8px}
+  header {padding:0 10px}
+  h1 {font-size:14px}
+  #info {display:none}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚛ QUANTUM UNIVERSE</h1>
+  <span style="font-size:12px;color:#81a5c9">
+    PARTICLE SANDBOX v1.0
+  </span>
+</header>
+
+<main>
+<aside id="sidebar">
+  <h3>PARTICLES</h3>
+  <button class="tool active" data-type="electron">🔵 Electron</button>
+  <button class="tool" data-type="proton">🔴 Proton</button>
+  <button class="tool" data-type="neutron">⚪ Neutron</button>
+  <button class="tool" data-type="positron">🟣 Positron</button>
+  <button class="tool" data-type="antiproton">🟠 Antiproton</button>
+  <button class="tool" data-type="photon">✨ Photon</button>
+
+  <h3>MATTER</h3>
+  <button class="tool" data-type="atom">⚛ Hydrogen atom</button>
+  <button class="tool" data-type="nucleus">☀ Nucleus</button>
+
+  <h3>WAVES</h3>
+  <button class="tool" data-type="wave">〰 Quantum wave</button>
+  <button class="tool" data-type="laser">💫 Wave pulse</button>
+
+  <h3>EXPERIMENTS</h3>
+  <button class="tool" id="collision">💥 Create collision</button>
+  <button class="tool" id="annihilate">☯ Matter + antimatter</button>
+  <button class="tool" id="clear">🗑 Clear universe</button>
+
+  <h3>SIMULATION</h3>
+  <label>Simulation speed</label>
+  <input type="range" id="speed" min="0" max="3" step=".1" value="1">
+  <label>Wave amplitude</label>
+  <input type="range" id="amplitude" min="5" max="100" value="40">
+  <label>Particle attraction</label>
+  <input type="range" id="gravity" min="0" max="100" value="20">
+  <p id="help">
+    Select an object, then click anywhere in the universe to add it.<br><br>
+    Drag particles to move them. Right-click to delete.
+  </p>
+</aside>
+
+<section id="stage">
+  <canvas id="world"></canvas>
+  <div id="stats">
+    <b style="color:#63eaff">UNIVERSE STATUS</b><br>
+    Particles: <span id="count">0</span><br>
+    Energy: <span id="energy">0</span><br>
+    Time: <span id="time">0.0</span><br>
+    Matter: <span id="matter">0</span><br>
+    Antimatter: <span id="anti">0</span>
+  </div>
+  <div id="controls">
+    <button id="pause">⏸ Pause</button>
+    <button id="reset">↺ Reset</button>
+  </div>
+  <div id="info">
+    <b style="color:#63eaff">QUANTUM FIELD</b><br>
+    A simplified visual sandbox inspired by quantum physics. Particle motion and waves are illustrative, not a full quantum-mechanical calculation.
+  </div>
+</section>
+</main>
+
+<script>
+const canvas = document.getElementById("world");
+const ctx = canvas.getContext("2d");
+const stage = document.getElementById("stage");
+
+let W,H;
+let particles=[];
+let selected="electron";
+let paused=false;
+let time=0;
+let dragging=null;
+let mouse={x:0,y:0};
+let waves=[];
+
+const types={
+ electron:{color:"#39aaff",charge:-1,mass:1,r:6},
+ proton:{color:"#ff526b",charge:1,mass:1836,r:9},
+ neutron:{color:"#d9e6f5",charge:0,mass:1839,r:9},
+ positron:{color:"#c46aff",charge:1,mass:1,r:6,anti:true},
+ antiproton:{color:"#ffae4a",charge:-1,mass:1836,r:9,anti:true},
+ photon:{color:"#ffe76a",charge:0,mass:0,r:4},
+ nucleus:{color:"#ff647b",charge:1,mass:1836,r:12},
+ atom:{color:"#4bdcff",charge:0,mass:1837,r:18},
+ wave:{color:"#65eaff",charge:0,mass:0,r:5},
+ laser:{color:"#f5c5ff",charge:0,mass:0,r:5}
+};
+
+function resize(){
+ const rect=stage.getBoundingClientRect();
+ W=canvas.width=rect.width*devicePixelRatio;
+ H=canvas.height=rect.height*devicePixelRatio;
+ ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+ W=rect.width;H=rect.height;
+}
+window.addEventListener("resize",resize);
+resize();
+
+function addParticle(type,x,y){
+ if(type==="wave"||type==="laser"){
+   waves.push({x,y,r:5,life:1,type});
+   return;
+ }
+ const t=types[type];
+ particles.push({
+  type,x,y,
+  vx:(Math.random()-.5)*2,
+  vy:(Math.random()-.5)*2,
+  ...t,
+  phase:Math.random()*Math.PI*2
+ });
+}
+
+function addAtom(x,y){
+ addParticle("proton",x,y);
+ addParticle("electron",x+35,y);
+}
+
+document.querySelectorAll(".tool[data-type]").forEach(btn=>{
+ btn.addEventListener("click",()=>{
+  document.querySelectorAll(".tool").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  selected=btn.dataset.type;
+ });
+});
+
+canvas.addEventListener("pointerdown",e=>{
+ const rect=canvas.getBoundingClientRect();
+ mouse.x=e.clientX-rect.left;
+ mouse.y=e.clientY-rect.top;
+
+ if(e.button===2){
+  particles=particles.filter(p=>
+   Math.hypot(p.x-mouse.x,p.y-mouse.y)>p.r+8);
+  return;
+ }
+
+ let hit=[...particles].reverse().find(p=>
+  Math.hypot(p.x-mouse.x,p.y-mouse.y)<p.r+8);
+
+ if(hit){
+  dragging=hit;
+ } else if(selected==="atom"){
+  addAtom(mouse.x,mouse.y);
+ } else {
+  addParticle(selected,mouse.x,mouse.y);
+ }
+});
+canvas.addEventListener("pointermove",e=>{
+ const rect=canvas.getBoundingClientRect();
+ mouse.x=e.clientX-rect.left;
+ mouse.y=e.clientY-rect.top;
+ if(dragging){
+  dragging.x=mouse.x;
+  dragging.y=mouse.y;
+  dragging.vx=0;
+  dragging.vy=0;
+ }
+});
+window.addEventListener("pointerup",()=>dragging=null);
+canvas.addEventListener("contextmenu",e=>e.preventDefault());
+
+document.getElementById("clear").onclick=()=>{
+ particles=[];waves=[];
+};
+document.getElementById("reset").onclick=()=>{
+ particles=[];waves=[];time=0;
+};
+document.getElementById("pause").onclick=e=>{
+ paused=!paused;
+ e.target.textContent=paused?"▶ Play":"⏸ Pause";
+};
+
+document.getElementById("collision").onclick=()=>{
+ for(let i=0;i<12;i++){
+  let angle=i*Math.PI/6;
+  let p=types.electron;
+  addParticle(i%2?"electron":"proton",W/2+Math.cos(angle)*100,H/2+Math.sin(angle)*100);
+  let q=particles[particles.length-1];
+  q.vx=-Math.cos(angle)*5;
+  q.vy=-Math.sin(angle)*5;
+ }
+};
+
+document.getElementById("annihilate").onclick=()=>{
+ let e=particles.findIndex(p=>p.type==="electron");
+ let pos=particles.findIndex(p=>p.type==="positron");
+ if(e!==-1&&pos!==-1){
+  let a=particles[e],b=particles[pos];
+  waves.push({x:(a.x+b.x)/2,y:(a.y+b.y)/2,r:5,life:1,type:"laser"});
+  particles.splice(Math.max(e,pos),1);
+  particles.splice(Math.min(e,pos),1);
+  for(let i=0;i<2;i++){
+   let angle=i*Math.PI;
+   addParticle("photon",(a.x+b.x)/2,(a.y+b.y)/2);
+   let p=particles[particles.length-1];
+   p.vx=Math.cos(angle)*5;
+   p.vy=Math.sin(angle)*5;
+  }
+ }else{
+  alert("Add an electron and a positron first!");
+ }
+};
+
+function drawGrid(){
+ ctx.strokeStyle="#101c37";
+ ctx.lineWidth=1;
+ for(let x=0;x<W;x+=40){
+  ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+ }
+ for(let y=0;y<H;y+=40){
+  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+ }
+}
+
+function drawParticle(p){
+ const pulse=1+Math.sin(time*3+p.phase)*.08;
+ let r=p.r*pulse;
+
+ // Glow
+ ctx.shadowBlur=18;
+ ctx.shadowColor=p.color;
+ ctx.fillStyle=p.color;
+ ctx.beginPath();
+ ctx.arc(p.x,p.y,r,0,Math.PI*2);
+ ctx.fill();
+ ctx.shadowBlur=0;
+
+ // Particle center
+ ctx.fillStyle="#ffffff";
+ ctx.globalAlpha=.8;
+ ctx.beginPath();
+ ctx.arc(p.x-r*.25,p.y-r*.25,r*.25,0,Math.PI*2);
+ ctx.fill();
+ ctx.globalAlpha=1;
+
+ if(p.type==="electron"||p.type==="positron"){
+  ctx.strokeStyle=p.color+"99";
+  ctx.beginPath();
+  ctx.arc(p.x,p.y,r+5,0,Math.PI*2);
+  ctx.stroke();
+ }
+ if(p.type==="atom"){
+  ctx.strokeStyle="#64dfff99";
+  ctx.beginPath();
+  ctx.ellipse(p.x,p.y,30,13,time*.3,0,Math.PI*2);
+  ctx.stroke();
+ }
+}
+
+function drawWaves(dt){
+ waves.forEach(w=>{
+  w.r+= (w.type==="laser"?5:2)*dt*60;
+  w.life-=.007*dt*60;
+  ctx.strokeStyle=w.type==="laser"?
+   `rgba(255,130,255,${Math.max(0,w.life)})`:
+   `rgba(75,220,255,${Math.max(0,w.life)})`;
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.arc(w.x,w.y,w.r,0,Math.PI*2);
+  ctx.stroke();
+ });
+ waves=waves.filter(w=>w.life>0);
+}
+
+function update(dt){
+ const speed=Number(document.getElementById("speed").value);
+ const gravity=Number(document.getElementById("gravity").value)/100;
+ const amplitude=Number(document.getElementById("amplitude").value);
+
+ particles.forEach(p=>{
+  if(p===dragging||p.type==="photon") {
+   p.x+=p.vx*speed*dt*60;
+   p.y+=p.vy*speed*dt*60;
+   return;
+  }
+
+  particles.forEach(q=>{
+   if(p===q)return;
+   let dx=q.x-p.x,dy=q.y-p.y;
+   let d2=dx*dx+dy*dy;
+   if(d2<1)return;
+   let d=Math.sqrt(d2);
+   if(d>180)return;
+
+   let force=0;
+   if(p.charge*q.charge<0)force=gravity*0.15;
+   if(p.charge*q.charge>0)force=-gravity*0.15;
+   let f=force/Math.max(1,d/30);
+   p.vx+=dx/d*f*dt*speed;
+   p.vy+=dy/d*f*dt*speed;
+  });
+
+  p.vx*=.999;
+  p.vy*=.999;
+  p.x+=p.vx*speed*dt*60;
+  p.y+=p.vy*speed*dt*60;
+
+  if(p.x<0||p.x>W)p.vx*=-1;
+  if(p.y<0||p.y>H)p.vy*=-1;
+  p.x=Math.max(0,Math.min(W,p.x));
+  p.y=Math.max(0,Math.min(H,p.y));
+ });
+
+ // Quantum-style wave field
+ ctx.save();
+ ctx.lineWidth=1;
+ for(let x=0;x<W;x+=12){
+  ctx.beginPath();
+  for(let y=0;y<H;y+=5){
+   let value=Math.sin(x*.025-time*2)*Math.cos(y*.025+time*1.5);
+   let px=x;
+   let py=y+value*amplitude*.08;
+   if(y===0)ctx.moveTo(px,py);
+   else ctx.lineTo(px,py);
+  }
+  ctx.strokeStyle="rgba(50,150,255,.08)";
+  ctx.stroke();
+ }
+ ctx.restore();
+}
+
+function updateStats(){
+ document.getElementById("count").textContent=particles.length;
+ document.getElementById("energy").textContent=
+  particles.reduce((s,p)=>s+(p.vx*p.vx+p.vy*p.vy)*p.mass/2,0).toFixed(1);
+ document.getElementById("time").textContent=time.toFixed(1);
+ document.getElementById("matter").textContent=
+  particles.filter(p=>!p.anti).length;
+ document.getElementById("anti").textContent=
+  particles.filter(p=>p.anti).length;
+}
+
+let last=performance.now();
+function animate(now){
+ let dt=Math.min((now-last)/1000,.04);
+ last=now;
+
+ ctx.clearRect(0,0,W,H);
+ ctx.fillStyle="#050816";
+ ctx.fillRect(0,0,W,H);
+ drawGrid();
+
+ if(!paused){
+  time+=dt;
+  update(dt);
+  drawWaves(dt);
+ }
+ particles.forEach(drawParticle);
+ updateStats();
+ requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+// Starting experiment
+addAtom(350,250);
+addParticle("electron",450,300);
+addParticle("proton",500,400);
+</script>
+</body>
+</html>
